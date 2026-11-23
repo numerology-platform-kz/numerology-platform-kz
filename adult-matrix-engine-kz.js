@@ -5088,6 +5088,12 @@ const CHAKRA_TITLES = [
 ];
 const AXIS_LABELS = { C: "Физика", D: "Энергия", E: "Эмоциялар" };
 
+// Егер қандай да бір сандар үйлесімі үшін анықтамалықта мәтін болмаса (мысалы, «9-18-9»
+// «Сексуальность» бөлімінде), бұрын бүкіл есептеу тоқтап қалатын. Енді тек сол жол өткізіледі.
+function safeCell(sheetName, coord) {
+  try { return cell(sheetName, coord); }
+  catch (e) { if (typeof console !== "undefined") console.warn("Нет данных для " + sheetName + "!" + coord + ": " + e.message); return ""; }
+}
 function isNum(v) { return typeof v === "number" && !Number.isNaN(v); }
 function isText(v) { return typeof v === "string" && v.trim() !== ""; }
 
@@ -5104,13 +5110,13 @@ function getRasshifrovkaBlocks() {
     }
     if (!current) continue;
 
-    const c = cell(sheetName, "C" + r);
-    const d = cell(sheetName, "D" + r);
+    const c = safeCell(sheetName, "C" + r);
+    const d = safeCell(sheetName, "D" + r);
     if (isText(d)) {
       current.entries.push({ number: c, text: d });
     }
   }
-  return blocks;
+  return blocks.filter(function (b) { return b.entries.length > 0; });
 }
 
 function getHealthMapBlocks() {
@@ -5126,8 +5132,8 @@ function getHealthMapBlocks() {
     }
     const entries = [];
     for (const col of ["C", "D", "E"]) {
-      const num = cell(sheetName, col + spec.numRow);
-      const text = cell(sheetName, col + spec.textRow);
+      const num = safeCell(sheetName, col + spec.numRow);
+      const text = safeCell(sheetName, col + spec.textRow);
       if (isNum(num) && isText(text)) {
         entries.push({ axis: AXIS_LABELS[col], number: num, text: text });
       }
@@ -5146,7 +5152,7 @@ function getFullResult(day, month, year, name) {
   const seenPrograms = new Set();
   const programs = [];
   for (let r = 3; r <= 158; r++) {
-    const v = cell("Программы", "B" + r);
+    const v = safeCell("Программы", "B" + r);
     if (v && String(v).trim() !== "" && !seenPrograms.has(v)) {
       seenPrograms.add(v);
       const text = String(v);
