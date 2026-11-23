@@ -1095,7 +1095,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.getKarmicRes
 
 </script>
 <script src="biorhythm-engine-kz.js"></script>
-<script src="usin-engine-kz.js?v=20261106"></script>
+<script src="usin-engine-kz.js?v=20261123"></script>
 <script src="chakra-engine-kz.js?v=20261106"></script>
 <script src="chakra-data-kz.js?v=20261109"></script>
 <script src="chakra-view-kz.js?v=20261108"></script>
@@ -1598,6 +1598,13 @@ async function openCalculator(type) {
           style="display:block;width:100%;padding:13px;margin:8px 0 5px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
         <div id="prognostikaYearError" style="color:#ff9b9b;min-height:22px;margin-bottom:10px;"></div>` : ""}
 
+        ${type === "usin" ? `
+        <label>Туған уақыты (қаласаңыз)</label>
+        <input id="usinTime" type="text" placeholder="СС:ММ, мысалы 07:45" maxlength="5" inputmode="numeric" oninput="formatUsinTime(this)"
+          style="display:block;width:100%;padding:13px;margin:8px 0 5px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+        <div style="color:#c9bfa8;font-size:13px;margin:2px 0 4px;line-height:1.4;">Уақыт белгілі болса, есептеу туғаннан ерекше күшті мүшені және ерекше осал мүшені көрсетеді. Білмесеңіз — өрісті бос қалдырыңыз.</div>
+        <div id="usinTimeError" style="color:#ff9b9b;min-height:22px;margin-bottom:10px;"></div>` : ""}
+
         ${type === "karmic" ? `
         <label>Есімнің алфавиті</label>
         <select id="nameAlphabet" style="display:block;width:100%;padding:13px;margin:8px 0 6px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
@@ -1765,6 +1772,21 @@ function calculate(type) {
     }
     return Number(raw);
   };
+  window._usinTime = null;
+  if (type === "usin") {
+    const tInput = document.getElementById("usinTime");
+    const tError = document.getElementById("usinTimeError");
+    if (tError) tError.textContent = "";
+    const tRaw = tInput ? tInput.value.trim() : "";
+    if (tRaw) {
+      const tm = /^(\d{1,2}):(\d{2})$/.exec(tRaw);
+      if (!tm || Number(tm[1]) > 23 || Number(tm[2]) > 59) {
+        if (tError) tError.textContent = "Уақытты СС:ММ форматында енгізіңіз, мысалы 07:45, немесе өрісті бос қалдырыңыз.";
+        return;
+      }
+      window._usinTime = String(Number(tm[1])).padStart(2, "0") + ":" + tm[2];
+    }
+  }
   let moonSunYear = null, prognostikaYear = null;
   if (type === "moonsun") { moonSunYear = readYear("moonSunYear"); if (moonSunYear === null) return; }
   if (type === "prognostika") { prognostikaYear = readYear("prognostikaYear"); if (prognostikaYear === null) return; }
@@ -1859,8 +1881,8 @@ function calculate(type) {
   }
 
   if (type === "usin" && window.UsinEngine) {
-    if (renderUsinResult(name, birthDate, result)) {
-      saveCalculationHistory({ direction: "usin", title: "У-Син - " + name + " - " + birthDate, personName: name, birthDate });
+    if (renderUsinResult(name, birthDate, result, window._usinTime)) {
+      saveCalculationHistory({ direction: "usin", title: "У-Син - " + name + " - " + birthDate + (window._usinTime ? " " + window._usinTime : ""), personName: name, birthDate });
     }
     return;
   }
@@ -4063,11 +4085,17 @@ function buildUsinChartSvg(res) {
     </div>`;
 }
 
-function renderUsinResult(name, birthDate, container) {
+function formatUsinTime(el) {
+  let v = el.value.replace(/\D/g, "").slice(0, 4);
+  if (v.length >= 3) v = v.slice(0, 2) + ":" + v.slice(2);
+  el.value = v;
+}
+
+function renderUsinResult(name, birthDate, container, birthTime) {
   const [day, month, year] = birthDate.split(".").map(Number);
   let res;
   try {
-    res = window.UsinEngine.getFullResult(day, month, year);
+    res = window.UsinEngine.getFullResult(day, month, year, birthTime || null);
   } catch (error) {
     console.error("У-Син есептеу қатесі:", error);
     container.innerHTML = `<div style="color:#ff9d9d;padding:16px;">Есептеу орындалмады: ${escapeHtml(error.message || String(error))}</div>`;

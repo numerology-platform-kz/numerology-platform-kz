@@ -75,7 +75,28 @@
     6: "шеберлік, қолөнер, өнер", 7: "табиғат және ғылым", 8: "ақиқат пен әділдік", 9: "ес, тәжірибе, айқын білу (яснознание)",
   };
 
-  function getFullResult(day, month, year) {
+  // Мүшелер сағаты: белсенділік [басы, соңы); бәсеңдеу — дәл 12 сағаттан кейін
+  const ORGAN_CLOCK = [
+    { from: 3, name: "өкпе", el: "metal" }, { from: 5, name: "тоқ ішек (толстый кишечник)", el: "metal" },
+    { from: 7, name: "асқазан", el: "earth" }, { from: 9, name: "көкбауыр (селезёнка) мен ұйқы безі (поджелудочная железа)", el: "earth" },
+    { from: 11, name: "жүрек", el: "fire" }, { from: 13, name: "аш ішек (тонкий кишечник)", el: "fire" },
+    { from: 15, name: "қуық (мочевой пузырь)", el: "water" }, { from: 17, name: "бүйрек", el: "water" },
+    { from: 19, name: "перикард", el: "fire" }, { from: 21, name: "үш жылытқыш (тройной обогреватель)", el: "fire" },
+    { from: 23, name: "өт қабы (желчный пузырь)", el: "wood" }, { from: 1, name: "бауыр", el: "wood" },
+  ];
+  function organsByTime(t) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || "").trim());
+    if (!m) return null;
+    const h = Number(m[1]), mi = Number(m[2]);
+    if (h > 23 || mi > 59) return null;
+    const pick = (hour) => ORGAN_CLOCK.find((o) => (hour - o.from + 24) % 24 < 2);
+    const strong = Object.assign({}, pick(h)), weak = Object.assign({}, pick((h + 12) % 24));
+    strong.to = (strong.from + 2) % 24;
+    weak.downFrom = (weak.from + 12) % 24; weak.downTo = (weak.from + 14) % 24;
+    return { time: String(h).padStart(2, "0") + ":" + m[2], strong, weak };
+  }
+
+  function getFullResult(day, month, year, birthTime) {
     const row = numericRow(day, month, year);
     const c = row.counts;
     const elements = ELEMENTS.map((e) => {
@@ -177,15 +198,35 @@
       text: `Табиғат жылдың әр мезгілін бір элементпен байланыстырған: көктем (11.03–21.05) — Ағаш, бауыр; жаз (09.06–20.08) — От, жүрек; күз (08.09–19.11) — Металл, өкпе; қыс (07.12–19.02) — Су, бүйрек; олардың арасындағы маусымаралық кезеңдер (межсезонье, 18 күннен) — Жер, көкбауыр (селезёнка) мен ұйқы безі (поджелудочная железа). Маусым 72 күнге созылады, қыс 5 күнге ұзағырақ. Сіз ${season.loc} тудыңыз, сондықтан туғаннан ${season.el} элементі, яғни ${season.organ}, қосымша белсенділік алады.${nearEdge ? " Туған күніңіз маусымдардың шекарасына жақын, сондықтан бұл әсер жұмсағырақ." : ""} Көктемде қуатты жұмсамаймыз — ол жаңа туады; жазда оны өсіреміз — ол күшейеді; күзде қуат толық күшінде, белсенді еңбек етуге болады; қыста оны сақтаймыз.`,
     }] });
 
-    blocks.push({ title: "Мүшелердің тәуліктік белсенділігі", entries: [{
+    const clockEntries = [{
       number: "Белсенділік және бәсеңдеу сағаттары",
       text: "Әр мүшенің тәулік ішінде ең белсенді екі сағаты және ең әлсіз екі сағаты болады. Өкпе — белсенді 3–5, бәсең 15–17; тоқ ішек (толстый кишечник) — 5–7, бәсең 17–19; асқазан — 7–9, бәсең 19–21; көкбауыр (селезёнка) мен ұйқы безі (поджелудочная железа) — 9–11, бәсең 21–23; жүрек — 11–13, бәсең 23–1; аш ішек (тонкий кишечник) — 13–15, бәсең 1–3; қуық (мочевой пузырь) — 15–17, бәсең 3–5; бүйрек — 17–19, бәсең 5–7; перикард — 19–21, бәсең 7–9; үш жылытқыш (тройной обогреватель) — 21–23, бәсең 9–11; өт қабы (желчный пузырь) — 23–1, бәсең 11–13; бауыр — 1–3, бәсең 13–15. Туған уақыт белгілі болса, осы кесте бойынша туғаннан ерекше күшті мүшені және ерекше осал мүшені анықтауға болады. Туған уақыт бойынша осал мүше картаңыздағы әлсіз элементке сәйкес келсе, оны қолдауға ерекше назар аударыңыз.",
-    }] });
+    }];
+    const bt = organsByTime(birthTime);
+    if (bt) {
+      const elOf = (key) => elements.find((e) => e.key === key);
+      const sEl = elOf(bt.strong.el), wEl = elOf(bt.weak.el);
+      clockEntries.unshift({
+        number: `Туған уақыт ${bt.time}: күшті мүше — ${bt.strong.name}`,
+        text: `Туған уақытыңыз — ${bt.time}: бұл «${bt.strong.name}» мүшесінің ең белсенді сағаттары (${bt.strong.from}–${bt.strong.to}, ${sEl.name} элементі). Бұл мүше туғаннан ерекше күшті.` +
+          (sEl.regime.key === "max" ? ` Картада ${sEl.name} элементі де максималды режимде — бұл ағзаңыздың басты тіректерінің бірі.` : ""),
+      });
+      const weakEl = wEl.regime.key === "min" || wEl.regime.key === "midmin";
+      clockEntries.splice(1, 0, {
+        number: `Туған уақыт ${bt.time}: осал мүше — ${bt.weak.name}`,
+        text: `${bt.time} уақытында «${bt.weak.name}» мүшесі бәсеңдейді (${bt.weak.downFrom}–${bt.weak.downTo}, ${wEl.name} элементі). Бұл мүше туғаннан ерекше осал.` +
+          (weakEl ? ` Картаңызда ${wEl.name} элементі де әлсіз (${wEl.regime.name.toLowerCase()} режим) — туған уақыт бойынша осал мүше картадағы әлсіз элементке сәйкес келеді, сондықтан оны қолдауға ерекше назар аударыңыз.`
+            : wEl.regime.key === "den" ? ` Картаңызда ${wEl.name} элементі дэн режимінде — бұл да ерекше назар қажет аймақ, сондықтан бұл мүшеге алдын ала көңіл бөліңіз.`
+            : "") +
+          " Бұл диагноз емес, неге көңіл бөлу керегін көрсететін кеңес.",
+      });
+    }
+    blocks.push({ title: "Мүшелердің тәуліктік белсенділігі", entries: clockEntries });
 
     return { row, elements, yinTotal, yangTotal, blocks };
   }
 
-  const api = { getFullResult, numericRow, regime, ELEMENTS, REGIME_TEXT, ELEMENT_TEXT, DIGIT_TEXT, ZERO_IN_ADDITIONAL, ZERO_IN_THIRD };
+  const api = { getFullResult, organsByTime, numericRow, regime, ELEMENTS, REGIME_TEXT, ELEMENT_TEXT, DIGIT_TEXT, ZERO_IN_ADDITIONAL, ZERO_IN_THIRD };
   if (typeof window !== "undefined") window.UsinEngine = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();
