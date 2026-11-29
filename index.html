@@ -475,6 +475,9 @@ body, body * { font-variant-numeric: lining-nums; }
       <button class="nav-item" id="navStatistics" data-section="statistics" onclick="showSection('statistics')">
         <span class="nav-icon">▥</span> Есептер мен статистика
       </button>
+      <button class="nav-item" id="navBot" data-section="bot" onclick="showSection('bot')" style="display:none;">
+        <span class="nav-icon">🤖</span> Telegram-бот
+      </button>
     </div>
 
     <button class="nav-item logout" onclick="logoutUser()">
@@ -1379,6 +1382,11 @@ async function showSection(section) {
     }
     await renderAccess();
     await injectReferralCard();
+    return;
+  }
+  if (section === "bot") {
+    if (!isAdmin) { showNoAccessMessage(); return; }
+    await renderBotReport();
     return;
   }
   if (section === "statistics") {
@@ -6667,6 +6675,232 @@ async function injectReferralCard() {
 }
 
 // Только для администратора: кто делал пробный расчёт по его личной ссылке
+/* ============================================================
+   TELEGRAM-БОТ: әкімшіге арналған есеп (тек әкімші көреді)
+   ============================================================ */
+const BOT_NAMES = { numerocentr_kz_bot: "@numerocentr_kz_bot — Тағдыр матрицасы (3 калькулятор)" };
+const BOT_STAGES = [
+  { key: "new",      label: "Ботқа кірді",            icon: "👋", color: "#b9a9d6" },
+  { key: "req",      label: "Деректемелерді қарап жатыр",      icon: "💳", color: "#f0c36a" },
+  { key: "check",    label: "Түбіртек тексеруде",        icon: "🧾", color: "#ffb36b" },
+  { key: "paid",     label: "Төленді, тіркелуде", icon: "✅", color: "#8fd0ff" },
+  { key: "done",     label: "Қолжетімділік ашылды",          icon: "🎉", color: "#8fd98f" }
+];
+window._bot = { rows: [], bot: null, from: null, to: null, stage: "", q: "", period: "month" };
+
+function botStageOf(r) {
+  if (r.state === "done") return "done";
+  if (r.paid) return "paid";
+  if (r.state === "receipt_sent") return "check";
+  if (r.state === "await_receipt") return "req";
+  return "new";
+}
+function botFmt(iso, withTime) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const s = String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0") + "." + d.getFullYear();
+  return withTime ? s + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") : s;
+}
+function botDayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function botSetPeriod(p) {
+  const now = new Date(); const b = window._bot; b.period = p;
+  if (p === "today") { b.from = botDayStart(now); b.to = null; }
+  else if (p === "yesterday") { b.to = botDayStart(now); b.from = new Date(b.to.getTime() - 86400000); }
+  else if (p === "7d") { b.from = new Date(botDayStart(now).getTime() - 6 * 86400000); b.to = null; }
+  else if (p === "month") { b.from = new Date(now.getFullYear(), now.getMonth(), 1); b.to = null; }
+  else if (p === "prev") { b.from = new Date(now.getFullYear(), now.getMonth() - 1, 1); b.to = new Date(now.getFullYear(), now.getMonth(), 1); }
+  else { b.from = null; b.to = null; }
+  const m = document.getElementById("botMonth"); if (m) m.value = "";
+  const f = document.getElementById("botFrom"); if (f) f.value = "";
+  const t = document.getElementById("botTo"); if (t) t.value = "";
+  botDraw();
+}
+function botPickMonth(v) {
+  if (!v) return;
+  const [y, m] = v.split("-").map(Number); const b = window._bot;
+  b.period = "custom"; b.from = new Date(y, m - 1, 1); b.to = new Date(y, m, 1);
+  document.getElementById("botFrom").value = ""; document.getElementById("botTo").value = "";
+  botDraw();
+}
+function botPickRange() {
+  const f = document.getElementById("botFrom").value, t = document.getElementById("botTo").value;
+  const b = window._bot; b.period = "custom";
+  b.from = f ? new Date(f + "T00:00:00") : null;
+  b.to = t ? new Date(new Date(t + "T00:00:00").getTime() + 86400000) : null;
+  document.getElementById("botMonth").value = "";
+  botDraw();
+}
+
+async function renderBotReport() {
+  const box = document.getElementById("contentCards");
+  if (!box) return;
+  box.className = "";
+  box.innerHTML = `<div class="table-card"><div class="table-title">🤖 Telegram-бот</div><div style="color:#a9a0b5;">Жүктелуде…</div></div>`;
+  const { data, error } = await supabaseClient.from("bot_users")
+    .select("chat_id, bot, first_name, username, phone, email, state, paid, created_at, paid_confirmed_at, granted_at, receipt_path, receipt_at, last_seen_at")
+    .order("created_at", { ascending: false }).limit(5000);
+  if (error) {
+    box.innerHTML = `<div class="table-card"><div class="table-title">🤖 Telegram-бот</div><div class="empty-table">Деректерді жүктеу мүмкін болмады: ${escapeHtml(error.message)}</div></div>`;
+    return;
+  }
+  const b = window._bot;
+  b.rows = data || [];
+  const bots = Array.from(new Set(b.rows.map(function (r) { return r.bot || "numerocentr_kz_bot"; })));
+  if (!bots.length) bots.push("numerocentr_kz_bot");
+  if (!b.bot || !bots.includes(b.bot)) b.bot = bots[0];
+
+  const chip = "border:1px solid rgba(225,180,52,.55);border-radius:999px;padding:7px 13px;background:rgba(255,255,255,.04);color:#eee5d0;cursor:pointer;font-size:14px;";
+  box.innerHTML = `
+  <style>
+    .bot-chip.on{background:linear-gradient(90deg,#713199,#5d2789)!important;color:#f8d96d!important;border-color:#d7aa31!important}
+    .bot-stage{cursor:pointer;transition:transform .15s}
+    .bot-stage:hover{transform:translateY(-2px)}
+    .bot-stage.on{outline:2px solid #f6d66c}
+    .bot-badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;white-space:nowrap;border:1px solid currentColor}
+    .bot-table td,.bot-table th{padding:10px 8px;border-bottom:1px solid rgba(225,180,52,.14);text-align:left;vertical-align:top;font-size:14px}
+    .bot-table th{color:#f6d66c;font-weight:400;white-space:nowrap}
+    .bot-link{color:#f6d66c;text-decoration:none}
+    .bot-hist td{background:rgba(0,0,0,.18)}
+    @media (max-width:700px){
+      .bot-table thead{display:none}
+      .bot-table,.bot-table tbody,.bot-table tr,.bot-table td{display:block;width:100%;box-sizing:border-box}
+      .bot-table tr{border:1px solid rgba(225,180,52,.3);border-radius:12px;margin-bottom:10px;padding:6px 10px;background:rgba(0,0,0,.12)}
+      .bot-table td{border:none!important;padding:5px 0!important;display:flex;gap:10px;justify-content:space-between;align-items:flex-start;white-space:normal!important}
+      .bot-table td::before{content:attr(data-l);color:#f6d66c;font-size:13px;flex:0 0 42%}
+      .bot-table td > *{text-align:right}
+    }
+    .bot-filters input{background:rgba(0,0,0,.2);border:1px solid rgba(225,180,52,.5);border-radius:10px;color:#fff;padding:8px 10px;font-size:14px;color-scheme:dark}
+  </style>
+  <div class="table-card" style="margin-bottom:16px;">
+    <div class="table-title">🤖 Telegram-бот — клиенттер</div>
+    ${bots.length > 1 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">${bots.map(function (x) {
+      return `<button class="bot-chip ${x === b.bot ? "on" : ""}" style="${chip}" onclick="window._bot.bot='${x}';window._bot.stage='';renderBotReportBody()">${escapeHtml(BOT_NAMES[x] || "@" + x)}</button>`;
+    }).join("")}</div>` : `<div style="color:#c9bfa8;margin-bottom:12px;">Бот: ${escapeHtml(BOT_NAMES[b.bot] || "@" + b.bot)}</div>`}
+    <div class="bot-filters" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      ${[["today","Бүгін"],["yesterday","Кеше"],["7d","7 күн"],["month","Осы ай"],["prev","Өткен ай"],["all","Барлық уақыт"]].map(function (p) {
+        return `<button class="bot-chip" data-p="${p[0]}" style="${chip}" onclick="botSetPeriod('${p[0]}')">${p[1]}</button>`;
+      }).join("")}
+    </div>
+    <div class="bot-filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;color:#c9bfa8;font-size:14px;">
+      <label>Ай: <input type="month" id="botMonth" onchange="botPickMonth(this.value)"></label>
+      <label>Кезең: <input type="date" id="botFrom" onchange="botPickRange()"></label>
+      <label>— <input type="date" id="botTo" onchange="botPickRange()"></label>
+    </div>
+  </div>
+  <div id="botBody"></div>`;
+  if (!b.from && !b.to && b.period !== "all" && b.period !== "custom") { botSetPeriod(b.period || "month"); return; }
+  botDraw();
+}
+function renderBotReportBody() { renderBotReport(); }
+
+function botDraw() {
+  const b = window._bot;
+  document.querySelectorAll(".bot-chip[data-p]").forEach(function (el) { el.classList.toggle("on", el.dataset.p === b.period); });
+  const body = document.getElementById("botBody");
+  if (!body) return;
+  const inPeriod = b.rows.filter(function (r) {
+    if ((r.bot || "numerocentr_kz_bot") !== b.bot) return false;
+    const t = new Date(r.created_at);
+    if (b.from && t < b.from) return false;
+    if (b.to && t >= b.to) return false;
+    return true;
+  });
+  const counts = {}; BOT_STAGES.forEach(function (s) { counts[s.key] = 0; });
+  inPeriod.forEach(function (r) { counts[botStageOf(r)]++; });
+  const paidTotal = inPeriod.filter(function (r) { return r.paid; }).length;
+  const conv = inPeriod.length ? Math.round(paidTotal * 100 / inPeriod.length) : 0;
+
+  const q = (b.q || "").toLowerCase().trim();
+  const list = inPeriod.filter(function (r) {
+    if (b.stage && botStageOf(r) !== b.stage) return false;
+    if (!q) return true;
+    return [r.first_name, r.username, r.phone, r.email].some(function (v) { return String(v || "").toLowerCase().includes(q); });
+  });
+  const periodLabel = b.from || b.to
+    ? (b.from ? botFmt(b.from) : "…") + " — " + (b.to ? botFmt(new Date(b.to.getTime() - 1)) : "бүгін")
+    : "барлық уақыт";
+
+  body.innerHTML = `
+  <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+    <div class="stat-card bot-stage ${!b.stage ? "on" : ""}" onclick="window._bot.stage='';botDraw()"><span>📩 Барлығы жазды<br><small style="color:#a9a0b5">${periodLabel}</small></span><strong>${inPeriod.length}</strong></div>
+    ${BOT_STAGES.map(function (s) {
+      return `<div class="stat-card bot-stage ${b.stage === s.key ? "on" : ""}" onclick="window._bot.stage='${s.key}';botDraw()"><span>${s.icon} ${s.label}</span><strong style="color:${s.color}">${counts[s.key]}</strong></div>`;
+    }).join("")}
+    <div class="stat-card"><span>💰 Барлығы төледі<br><small style="color:#a9a0b5">жазғандардың ${conv}%</small></span><strong>${paidTotal}</strong></div>
+  </div>
+  <div class="table-card">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+      <div style="color:#e9dfc6;">${b.stage ? "Қадам: <b>" + BOT_STAGES.find(function (s) { return s.key === b.stage; }).label + "</b> · " : ""}Көрсетілді: <b>${list.length}</b></div>
+      <input class="material-manager-input" style="max-width:300px;margin:0;padding:9px 12px;font-size:14px;" placeholder="🔍 Аты, @ник, телефон, email" value="${escapeHtml(b.q)}" oninput="window._bot.q=this.value;botDrawKeepFocus()">
+    </div>
+    ${list.length ? `<div style="overflow-x:auto;"><table class="bot-table" style="width:100%;border-collapse:collapse;color:#eee5d0;">
+      <thead><tr><th>Жазған күні</th><th>Клиент</th><th>Телефон</th><th>Email</th><th>Қадам</th><th>Төлем расталды</th><th>Қолжетімділік ашылды</th><th>Түбіртек</th><th>Ботта болды</th><th></th></tr></thead>
+      <tbody>${list.map(function (r) {
+        const st = BOT_STAGES.find(function (s) { return s.key === botStageOf(r); });
+        const name = escapeHtml(r.first_name || "аты жоқ");
+        const nick = r.username ? `<br><a class="bot-link" href="https://t.me/${encodeURIComponent(r.username)}" target="_blank">@${escapeHtml(r.username)}</a>` : `<br><span style="color:#8a8098;font-size:12px;">никнейм жоқ</span>`;
+        const phone = r.phone ? `<a class="bot-link" href="tel:${escapeHtml(r.phone)}">${escapeHtml(r.phone)}</a><br><a class="bot-link" style="font-size:12px;" href="https://wa.me/${escapeHtml(r.phone.replace(/\D/g, ""))}" target="_blank">WhatsApp</a>` : `<span style="color:#8a8098;">—</span>`;
+        return `<tr>
+          <td data-l="Жазған күні" style="white-space:nowrap;"><span>${botFmt(r.created_at, true)}</span></td>
+          <td data-l="Клиент"><span>${name}${nick}</span></td>
+          <td data-l="Телефон" style="white-space:nowrap;"><span>${phone}</span></td>
+          <td data-l="Email"><span>${escapeHtml(r.email || "—")}</span></td>
+          <td data-l="Қадам"><span class="bot-badge" style="color:${st.color}">${st.icon} ${st.label}</span></td>
+          <td data-l="Төлем расталды" style="white-space:nowrap;"><span>${botFmt(r.paid_confirmed_at, true)}</span></td>
+          <td data-l="Қолжетімділік ашылды" style="white-space:nowrap;"><span>${botFmt(r.granted_at, true)}</span></td>
+          <td data-l="Түбіртек">${r.receipt_path ? `<span><button class="bot-chip" style="border:1px solid rgba(225,180,52,.55);border-radius:999px;padding:5px 11px;background:rgba(255,255,255,.04);color:#f6d66c;cursor:pointer;font-size:13px;white-space:nowrap;" onclick="botOpenReceipt('${escapeHtml(r.receipt_path)}')">🧾 Ашу</button><br><span style="font-size:12px;color:#a9a0b5;">${botFmt(r.receipt_at, true)}</span></span>` : `<span style="color:#8a8098;">—</span>`}</td>
+          <td data-l="Ботта болды" style="white-space:nowrap;"><span>${botFmt(r.last_seen_at || r.created_at, true)}</span></td>
+          <td data-l=""><button class="bot-chip" style="border:1px solid rgba(225,180,52,.55);border-radius:999px;padding:5px 11px;background:rgba(255,255,255,.04);color:#eee5d0;cursor:pointer;font-size:13px;white-space:nowrap;" onclick="botToggleHistory(this, ${Number(r.chat_id)})">💬 Хат алмасу</button></td>
+        </tr>`;
+      }).join("")}</tbody></table></div>` : `<div class="empty-table">Таңдалған кезеңде клиенттер жоқ</div>`}
+  </div>`;
+}
+function botDrawKeepFocus() {
+  botDraw();
+  const inp = document.querySelector('#botBody input[placeholder^="🔍"]');
+  if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+}
+
+async function botOpenReceipt(path) {
+  const w = window.open("", "_blank");
+  const { data, error } = await supabaseClient.storage.from("bot-receipts").createSignedUrl(path, 600);
+  if (error || !data?.signedUrl) { if (w) w.close(); customAlert("Түбіртекті ашу мүмкін болмады: " + (error?.message || "")); return; }
+  if (w) w.location.href = data.signedUrl; else window.location.href = data.signedUrl;
+}
+
+async function botToggleHistory(btn, chatId) {
+  const r = window._bot.rows.find(function (x) { return Number(x.chat_id) === Number(chatId); }) || {};
+  let ov = document.getElementById("botHistOverlay");
+  if (ov) ov.remove();
+  ov = document.createElement("div");
+  ov.id = "botHistOverlay";
+  ov.style.cssText = "position:fixed;inset:0;background:rgba(10,5,25,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;";
+  ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
+  ov.innerHTML = `<div style="width:100%;max-width:640px;max-height:88vh;display:flex;flex-direction:column;border:1px solid rgba(225,180,52,.65);border-radius:16px;background:linear-gradient(145deg,#302052,#21163d);">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(225,180,52,.25);">
+      <div style="color:#f6d66c;font-family:PT Serif,Georgia,serif;font-size:19px;">💬 ${escapeHtml(r.first_name || "Клиент")}${r.username ? ` <a class="bot-link" style="font-size:14px;" href="https://t.me/${encodeURIComponent(r.username)}" target="_blank">@${escapeHtml(r.username)}</a>` : ""}</div>
+      <button onclick="document.getElementById('botHistOverlay').remove()" style="background:none;border:none;color:#f6d66c;font-size:28px;cursor:pointer;line-height:1;">×</button>
+    </div>
+    <div id="botHistBody" style="overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:7px;color:#eee5d0;">Жүктелуде…</div>
+  </div>`;
+  document.body.appendChild(ov);
+  const body = document.getElementById("botHistBody");
+  const { data, error } = await supabaseClient.from("bot_log")
+    .select("direction, kind, body, ok, error, created_at").eq("chat_id", chatId)
+    .order("created_at", { ascending: true }).limit(300);
+  if (error) { body.textContent = "Қате: " + error.message; return; }
+  if (!data || !data.length) { body.innerHTML = `<div style="color:#a9a0b5;">Хат алмасу 29.11.2026 бастап жазылады — бұрынғы клиенттер үшін жоқ.</div>`; return; }
+  const kinds = { text: "", photo: "🖼 ", document: "📄 ", video: "🎬 ", voice: "🎤 ", contact: "📞 ", button: "🔘 " };
+  body.innerHTML = data.map(function (m) {
+    const mine = m.direction === "out";
+    const status = mine ? (m.ok ? `<span style="color:#8fd98f;">✔ жеткізілді</span>` : `<span style="color:#ff9b9b;">✖ жеткізілмеді${m.error ? " — " + escapeHtml(m.error) : ""}</span>`) : "";
+    return `<div style="align-self:${mine ? "flex-start" : "flex-end"};max-width:85%;background:${mine ? "rgba(113,49,153,.35)" : "rgba(225,180,52,.14)"};border:1px solid rgba(225,180,52,.25);border-radius:12px;padding:8px 11px;">
+      <div style="font-size:12px;color:#a9a0b5;margin-bottom:3px;">${mine ? "🤖 Бот" : "👤 Клиент"} · ${botFmt(m.created_at, true)} ${status}</div>
+      <div style="white-space:pre-wrap;font-size:14px;">${kinds[m.kind] || ""}${escapeHtml((m.body || "").slice(0, 400)) || "<i>(" + escapeHtml(m.kind || "") + ")</i>"}</div></div>`;
+  }).join("");
+  body.scrollTop = body.scrollHeight;
+}
+
 async function renderAdminTrialLeads(afterEl) {
   const box = document.createElement("div");
   box.className = "table-card";
@@ -7409,6 +7643,8 @@ async function checkAuth() {
 
     const navStats = document.getElementById("navStatistics");
     if (navStats) navStats.style.display = window.currentUserIsManager ? "" : "none";
+    const navBot = document.getElementById("navBot");
+    if (navBot) navBot.style.display = window.currentUserRole === "admin" ? "" : "none";
 
     // Показываем название школы ученику/ученице, если её задал их учитель.
     if (!isManager && profile?.teacher_id) {
