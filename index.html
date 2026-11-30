@@ -6680,19 +6680,21 @@ async function injectReferralCard() {
    ============================================================ */
 const BOT_NAMES = { numerocentr_kz_bot: "@numerocentr_kz_bot — Тағдыр матрицасы (3 калькулятор)" };
 const BOT_STAGES = [
-  { key: "new",      label: "Ботқа кірді",            icon: "👋", color: "#b9a9d6" },
+  { key: "new",      label: "Ботқа кірді (тек «Старт»)", icon: "👋", color: "#b9a9d6" },
+  { key: "more",     label: "Толығырақ қарады",       icon: "📖", color: "#d6a9e8" },
   { key: "req",      label: "Деректемелерді қарап жатыр",      icon: "💳", color: "#f0c36a" },
   { key: "check",    label: "Түбіртек тексеруде",        icon: "🧾", color: "#ffb36b" },
   { key: "paid",     label: "Төленді, тіркелуде", icon: "✅", color: "#8fd0ff" },
   { key: "done",     label: "Қолжетімділік ашылды",          icon: "🎉", color: "#8fd98f" }
 ];
-window._bot = { rows: [], bot: null, from: null, to: null, stage: "", q: "", period: "month" };
+window._bot = { rows: [], bot: null, from: null, to: null, stage: "", q: "", period: "month", more: new Set() };
 
 function botStageOf(r) {
   if (r.state === "done") return "done";
   if (r.paid) return "paid";
   if (r.state === "receipt_sent") return "check";
   if (r.state === "await_receipt") return "req";
+  if (window._bot.more.has((r.bot || "numerocentr_kz_bot") + ":" + r.chat_id)) return "more";
   return "new";
 }
 function botFmt(iso, withTime) {
@@ -6745,6 +6747,11 @@ async function renderBotReport() {
   }
   const b = window._bot;
   b.rows = data || [];
+  // «Толығырақ білу» батырмасын басқандар
+  b.more = new Set();
+  const { data: mlog } = await supabaseClient.from("bot_log").select("bot, chat_id")
+    .eq("direction", "in").eq("kind", "button").or("body.ilike.*Толығырақ*,body.ilike.*подробнее*").limit(20000);
+  (mlog || []).forEach(function (m) { b.more.add((m.bot || "numerocentr_kz_bot") + ":" + m.chat_id); });
   const bots = Array.from(new Set(b.rows.map(function (r) { return r.bot || "numerocentr_kz_bot"; })));
   if (!bots.length) bots.push("numerocentr_kz_bot");
   if (!b.bot || !bots.includes(b.bot)) b.bot = bots[0];
