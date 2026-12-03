@@ -480,6 +480,10 @@ body, body * { font-variant-numeric: lining-nums; }
       </button>
     </div>
 
+    <button class="nav-item" onclick="installApp()">
+      <span class="nav-icon">📲</span> Қосымшаны орнату
+    </button>
+
     <button class="nav-item logout" onclick="logoutUser()">
       <span class="nav-icon">🚪</span> Шығу
     </button>
@@ -513,6 +517,7 @@ body, body * { font-variant-numeric: lining-nums; }
 <script src="adult-matrix-engine-kz.js"></script>
 <script src="forecast-data-kz.js"></script>
 <script src="child-matrix-engine-kz.js"></script>
+<script src="gender-texts-kz.js?v=20261203"></script>
 <script src="compat-engine-kz.js"></script>
 <script src="moon-sun-engine-kz.js"></script>
 <script src="moon-sun-table-kz.js"></script>
@@ -1548,6 +1553,14 @@ async function openCalculator(type) {
         <label>Аты</label>
         <input id="name" type="text" style="display:block;width:100%;padding:13px;margin:8px 0 20px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
 
+        ${type === "adult" || type === "child" ? `
+        <label>Жынысы</label>
+        <select id="calcGender" style="display:block;width:100%;padding:13px;margin:8px 0 20px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+          ${type === "adult"
+            ? `<option value="f" selected style="background:#1c3a37;color:#fff;">Әйел</option><option value="m" style="background:#1c3a37;color:#fff;">Ер</option>`
+            : `<option value="g" selected style="background:#1c3a37;color:#fff;">Қыз бала</option><option value="b" style="background:#1c3a37;color:#fff;">Ұл бала</option>`}
+        </select>` : ""}
+
         <label>Туған күні</label>
         <input id="birthDate" type="text" placeholder="КК.АА.ЖЖЖЖ" maxlength="10" inputmode="numeric" oninput="formatBirthDate(this)"
           style="display:block;width:100%;padding:13px;margin:8px 0 5px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
@@ -1903,13 +1916,19 @@ function calculate(type) {
   }
 
   if (type === "adult" && window.AdultMatrixEngine) {
+    const gender = document.getElementById("calcGender")?.value === "m" ? "m" : "f";
+    window.NP_GENDER = window.NP_GENDER || {};
+    window.NP_GENDER.adult = gender;
     renderAdultMatrixResult(name, birthDate, result);
-    saveCalculationHistory({ direction: "adult", title: "Ересек матрицасы - " + name + " - " + birthDate, personName: name, birthDate });
+    saveCalculationHistory({ direction: "adult", title: "Ересек матрицасы - " + name + " - " + birthDate, personName: name, birthDate, alphabet: gender });
     return;
   }
   if (type === "child" && window.ChildMatrixEngine) {
+    const gender = document.getElementById("calcGender")?.value === "b" ? "b" : "g";
+    window.NP_GENDER = window.NP_GENDER || {};
+    window.NP_GENDER.child = gender;
     renderChildMatrixResult(name, birthDate, result);
-    saveCalculationHistory({ direction: "child", title: "Бала матрицасы - " + name + " - " + birthDate, personName: name, birthDate });
+    saveCalculationHistory({ direction: "child", title: "Бала матрицасы - " + name + " - " + birthDate, personName: name, birthDate, alphabet: gender });
     return;
   }
   if (type === "vedic" && window.VedicEngine) {
@@ -5335,6 +5354,7 @@ async function reopenCalculation(r) {
     } else {
       set("name", r.person_name);
       set("birthDate", r.birth_date);
+      if ((r.direction === "adult" && (r.alphabet === "f" || r.alphabet === "m")) || (r.direction === "child" && (r.alphabet === "g" || r.alphabet === "b"))) set("calcGender", r.alphabet);
       calculate(r.direction);
     }
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -5802,14 +5822,14 @@ async function loadAdminUsers() {
 
   // Әкімшіге ғана: email-ін растамаған пайдаланушылар
   let unconfirmed = new Set();
-  if (isRealAdmin) {
+  {
     try {
       const { data: uc } = await supabaseClient.rpc("admin_unconfirmed_users");
       (uc || []).forEach(function (row) { unconfirmed.add(typeof row === "string" ? row : (row.admin_unconfirmed_users || row.id)); });
     } catch (e) { console.warn("Растамаған email тізімі жүктелмеді:", e); }
   }
-  const emailBadge = (user) => (isRealAdmin && unconfirmed.has(user.id))
-    ? `<div style="margin-top:6px;"><span style="color:#ffb27a;font-size:12px;">Email расталмаған</span> <button type="button" class="material-manager-button" style="width:auto;padding:4px 10px;font-size:12px;margin-left:6px;" onclick='adminConfirmEmail(${JSON.stringify(user.id)}, ${JSON.stringify(nameOf(user))}, this)'>Растау</button></div>`
+  const emailBadge = (user) => unconfirmed.has(user.id)
+    ? `<div style="margin-top:6px;"><span style="color:#ffb27a;font-size:12px;">Email расталмаған</span>${isRealAdmin ? ` <button type="button" class="material-manager-button" style="width:auto;padding:4px 10px;font-size:12px;margin-left:6px;" onclick='adminConfirmEmail(${JSON.stringify(user.id)}, ${JSON.stringify(nameOf(user))}, this)'>Растау</button>` : ""}</div>`
     : "";
 
   box.innerHTML = backLink + `
@@ -7052,7 +7072,7 @@ async function withNetworkRetry(fn, tries = 3) {
 function authErrorKz(error) {
   const m = String((error && error.message) || error || "").toLowerCase();
   if (m.includes("invalid login credentials")) return "Email немесе құпия сөз қате.";
-  if (m.includes("email not confirmed")) return "Email расталмаған. Поштаңыздағы хаттағы сілтеме арқылы растаңыз.";
+  if (m.includes("email not confirmed")) return "Email әлі расталмаған. Тіркелу кезінде келген хатты ашып («Спам» папкасын да тексеріңіз), растау сілтемесін басыңыз, содан кейін қайта кіріңіз.";
   if (m.includes("already registered") || m.includes("already been registered") || m.includes("already exists")) return "Бұл email бұрын тіркелген. Кіріңіз немесе құпия сөзді қалпына келтіріңіз.";
   if (m.includes("rate limit") || m.includes("too many") || m.includes("security purposes")) return "Тым көп әрекет жасалды. Бірнеше минуттан кейін қайта көріңіз.";
   if (m.includes("password should be") || m.includes("weak password")) return "Құпия сөз тым қарапайым. Кемінде 6 таңба енгізіңіз.";
@@ -7233,6 +7253,7 @@ function runTrialMatrix() {
   const [day, month, year] = birthDate.split(".").map(Number);
 
   let res, diagram;
+  if (window.NP_GENDER) window.NP_GENDER.adult = "f";
   try {
     res = window.AdultMatrixEngine.getFullResult(day, month, year, name);
     diagram = buildDiagramSvgMarkup(window.AdultMatrixEngine, "Диаграмма", 0, "large", false, false, true);
@@ -7685,6 +7706,17 @@ async function checkAuth() {
 }
 
 document.addEventListener("DOMContentLoaded", checkAuth);
+
+/* ========= Қосымшаны телефон мен компьютерге орнату ========= */
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
+window.addEventListener("appinstalled", () => { installEvt = null; });
+async function installApp() {
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+  if (standalone) return alert("Қосымша осы құрылғыда орнатылған.");
+  if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; return; }
+  alert("iPhone/iPad-та: сайтты Safari-де ашып, «Бөлісу» батырмасын (жебелі шаршы) басыңыз да, «Басты экранға» тармағын таңдаңыз. Компьютерде: Chrome немесе Edge мекенжай жолындағы орнату белгісін басыңыз.");
+}
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
