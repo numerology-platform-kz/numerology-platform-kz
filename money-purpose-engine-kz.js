@@ -369,13 +369,46 @@ function getFullResult(inp) {
   if (r.women) one("Әйелдер желісі бойынша міндеттер (әйелдер үшін)", r.women, WOMEN[r.women], r.women + " аркан");
   if (r.rod) one("Ру ерлерінің міндеттері (ерлер үшін)", r.rod, MEN[r.rod], r.rod + " аркан");
 
-  B.push({
-    title: "Қаржылық болжам — " + inp.forYear + " жыл",
-    entries: [{ number: "Өмір коды: " + r.code + " (" + r.delta + ")", text: "🟢 Жасыл — табысты, ақшалы ай\n🟡 Сары — бейтарап ай\n🟠 Қызғылт сары — шығын болуы мүмкін\n🔴 Қызыл — жағымсыз, шығынды ай" }]
-      .concat(r.months.map((v, i) => ({ number: FIN[v].c + " " + MONTHS[i] + " — " + v, text: FIN[v].t }))),
-  });
   return { numbers: r, blocks: B };
 }
 
-window.MoneyPurposeEngine = { getFullResult, calc };
+const HEX = { "🟢": "#3fbf6b", "🟡": "#e8c93a", "🟠": "#f0932b", "🔴": "#e0503f" };
+
+function forecastHtml(inp) {
+  const r = calc(inp);
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const rows = r.months.map((v, i) => {
+    const col = HEX[FIN[v].c];
+    return `<tr><td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);white-space:nowrap;">${MONTHS[i]}</td>`
+      + `<td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);text-align:center;"><span style="display:inline-block;min-width:30px;padding:3px 0;border-radius:8px;background:${col};color:#10201e;font-weight:700;">${v}</span></td>`
+      + `<td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);">${esc(FIN[v].t)}</td></tr>`;
+  }).join("");
+  // график
+  const W = 720, H = 300, L = 36, R = 10, T = 16, Bm = 40;
+  const cw = (W - L - R) / 12, ph = H - T - Bm, y = (v) => T + ph - (v / 10) * ph;
+  let g = "";
+  for (let k = 0; k <= 10; k += 2) {
+    g += `<line x1="${L}" y1="${y(k)}" x2="${W - R}" y2="${y(k)}" stroke="rgba(255,255,255,.12)"/><text x="${L - 8}" y="${y(k) + 4}" font-size="12" fill="#c9bfa8" text-anchor="end">${k}</text>`;
+  }
+  r.months.forEach((v, i) => {
+    const x = L + i * cw + cw * 0.18, bw = cw * 0.64, col = HEX[FIN[v].c];
+    const h = Math.max(v, 0.15) / 10 * ph;
+    g += `<rect x="${x}" y="${y(0) - h}" width="${bw}" height="${h}" rx="4" fill="${col}"/>`
+      + `<text x="${x + bw / 2}" y="${y(0) - h - 6}" font-size="13" font-weight="700" fill="#f6d66c" text-anchor="middle">${v}</text>`
+      + `<text x="${x + bw / 2}" y="${H - 18}" font-size="11" fill="#e9dfc6" text-anchor="middle">${MONTHS[i].slice(0, 3)}</text>`;
+  });
+  const pts = r.months.map((v, i) => `${L + i * cw + cw / 2},${y(v)}`).join(" ");
+  g += `<polyline points="${pts}" fill="none" stroke="#f6d66c" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>`;
+  const legend = [["🟢", "4, 6, 8, 9 — табысты, ақшалы ай"], ["🟡", "3 — бейтарап ай"], ["🟠", "1, 2 — шығын болуы мүмкін"], ["🔴", "0, 5, 7 — жағымсыз, шығынды ай"]]
+    .map(([c, t]) => `<span style="display:inline-flex;align-items:center;margin:0 14px 6px 0;font-size:14px;"><span style="width:14px;height:14px;border-radius:4px;background:${HEX[c]};margin-right:6px;display:inline-block;"></span>${t}</span>`).join("");
+  return `<div class="mp-forecast" style="max-width:780px;margin:0 0 26px;padding:20px;border:1px solid rgba(225,180,52,.5);border-radius:16px;background:rgba(0,0,0,.18);color:#f1e6c6;">`
+    + `<h3 style="margin:0 0 6px;color:#f6d66c;font-family:PT Serif,Georgia,serif;font-weight:500;font-size:22px;">Қаржылық болжам — ${esc(inp.forYear)} жыл</h3>`
+    + `<div style="margin:0 0 14px;color:#e9dfc6;font-size:15px;">Өмір коды: <b style="color:#f6d66c;">${r.code}</b> (${r.delta}) · Жыл цифры: <b style="color:#f6d66c;">${r.yearDigit}</b></div>`
+    + `<div style="margin-bottom:10px;">${legend}</div>`
+    + `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin:4px 0 16px;" xmlns="http://www.w3.org/2000/svg">${g}</svg>`
+    + `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:15px;color:#f1e6c6;"><tr>`
+    + `<th style="text-align:left;padding:8px 10px;color:#f6d66c;border-bottom:2px solid rgba(225,180,52,.6);">Ай</th><th style="padding:8px 10px;color:#f6d66c;border-bottom:2px solid rgba(225,180,52,.6);">Сан</th><th style="text-align:left;padding:8px 10px;color:#f6d66c;border-bottom:2px solid rgba(225,180,52,.6);">Түсіндірме</th></tr>${rows}</table></div></div>`;
+}
+
+window.MoneyPurposeEngine = { getFullResult, calc, forecastHtml };
 })();

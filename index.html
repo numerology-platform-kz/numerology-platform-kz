@@ -1114,7 +1114,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.getKarmicRes
 <script src="pyth-engine-kz.js?v=20261109"></script>
 <script src="pyth-compat-kz.js?v=20261106"></script>
 <script src="codes-engine-kz.js"></script>
-<script src="money-purpose-engine-kz.js?v=20261208"></script>
+<script src="money-purpose-engine-kz.js?v=20261208b"></script>
 <script>
 
 /* ============================================================
@@ -1632,10 +1632,15 @@ async function openCalculator(type) {
         ${type === "money_purpose" ? `
         <label>Әкесінің аты</label>
         <input id="mpFather" type="text" placeholder="Мысалы, Серік" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
-        <label>Тегі (әйелдер үшін — қыз кезіндегі тегі, әйел формасында)</label>
-        <input id="mpSurname" type="text" placeholder="Мысалы, Сейітова" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
-        <label>Рулық тегі (әкесінің тегі, ер адам формасында)</label>
-        <input id="mpRod" type="text" placeholder="Мысалы, Сейітов" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+        <div style="color:#c9bfa8;font-size:13px;margin:-4px 0 12px;line-height:1.5;">
+          Әйелдер үшін: 1-жолға — қыз кезіндегі тегі (Сейітова), 2-жолға — әкесінің тегі (Сейітов)<br>
+          Ер адамдар үшін: екі жолға да өз тегі (Сейітов және Сейітов)<br>
+          Тегінің ер және әйел формасы болмаса — екі жолға бірдей тек (Ким және Ким)
+        </div>
+        <label>Тегі — әйел формасында (мысалы: Сейітова)</label>
+        <input id="mpSurname" type="text" placeholder="Сейітова" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+        <label>Тегі — ер адам формасында (мысалы: Сейітов)</label>
+        <input id="mpRod" type="text" placeholder="Сейітов" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
         <label>Қаржылық болжам жылы</label>
         <input id="mpYear" type="text" value="${new Date().getFullYear()}" maxlength="4" inputmode="numeric" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,4)" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
         <label>Әріптер алфавиті</label>
@@ -4003,6 +4008,7 @@ function renderMoneyPurposeResult(name, birthDate, container) {
     return null;
   }
   renderEditableResult(res.blocks, container, "Ақша және тағдыр мақсаты - " + name, birthDate, "money_purpose");
+  container.insertAdjacentHTML("afterbegin", window.MoneyPurposeEngine.forecastHtml(inp));
   return inp;
 }
 
