@@ -1114,6 +1114,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports.getKarmicRes
 <script src="pyth-engine-kz.js?v=20261109"></script>
 <script src="pyth-compat-kz.js?v=20261106"></script>
 <script src="codes-engine-kz.js"></script>
+<script src="money-purpose-engine-kz.js?v=20261208"></script>
 <script>
 
 /* ============================================================
@@ -1184,7 +1185,8 @@ const DIRECTIONS = [
   { key: "usin",          icon: "🌀",  title: "У-Син" },
   { key: "chakra",        icon: "🪷",  title: "Чакроанализ" },
   { key: "chakra_compat", icon: "💞",  title: "Чакроанализ<br>бойынша<br>үйлесімділік" },
-  { key: "pyth_compat",   icon: "🔢",  title: "Пифагор<br>бойынша<br>үйлесімділік" }
+  { key: "pyth_compat",   icon: "🔢",  title: "Пифагор<br>бойынша<br>үйлесімділік" },
+  { key: "money_purpose", icon: "💰",  title: "Ақша және<br>тағдыр мақсаты" }
 ];
 
 // Бөлімнің мәтіндері әлі қосылмаса (қозғалтқыш файлы жоқ) — «жақында» беті көрсетіледі
@@ -1200,6 +1202,7 @@ function isCalculatorReady(type) {
   if (type === "vedic") return !!window.VedicEngine;
   if (type === "lovecards") return !!window.LoveCardsEngine;
   if (type === "pyth_compat") return !!window.PythCompatKZ;
+  if (type === "money_purpose") return !!window.MoneyPurposeEngine;
   if (type === "chakra_compat") return !!(window.ChakraCompat && window.ChakraEngine && window.CHAKRA_COMPAT_DATA);
   return true;
 }
@@ -1626,6 +1629,25 @@ async function openCalculator(type) {
         <div style="color:#c9bfa8;font-size:13px;margin:2px 0 4px;line-height:1.4;">Уақыт белгілі болса, есептеу туғаннан ерекше күшті мүшені және ерекше осал мүшені көрсетеді. Білмесеңіз — өрісті бос қалдырыңыз.</div>
         <div id="usinTimeError" style="color:#ff9b9b;min-height:22px;margin-bottom:10px;"></div>` : ""}
 
+        ${type === "money_purpose" ? `
+        <label>Әкесінің аты</label>
+        <input id="mpFather" type="text" placeholder="Мысалы, Серік" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+        <label>Тегі (әйелдер үшін — қыз кезіндегі тегі, әйел формасында)</label>
+        <input id="mpSurname" type="text" placeholder="Мысалы, Сейітова" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+        <label>Рулық тегі (әкесінің тегі, ер адам формасында)</label>
+        <input id="mpRod" type="text" placeholder="Мысалы, Сейітов" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+        <label>Қаржылық болжам жылы</label>
+        <input id="mpYear" type="text" value="${new Date().getFullYear()}" maxlength="4" inputmode="numeric" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,4)" style="display:block;width:100%;padding:13px;margin:8px 0 16px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+        <label>Әріптер алфавиті</label>
+        <select id="mpAlphabet" style="display:block;width:100%;padding:13px;margin:8px 0 6px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
+          <option value="russian" selected style="background:#244742;color:#fff;">Орысша</option>
+          <option value="kazakh" style="background:#244742;color:#fff;">Қазақша</option>
+          <option value="english" style="background:#244742;color:#fff;">Ағылшын</option>
+        </select>
+        <div style="color:#c9bfa8;font-size:13px;margin-bottom:12px;line-height:1.4;">
+          Егер есім мен тегінде қазақ әріптері (Ә, Ғ, Қ, Ң, Ө, Ұ, Ү, Һ, І) болса — «Қазақша» таңдаңыз. Латынша жазылса — «Ағылшын»
+        </div>
+        <div id="mpError" style="color:#ff9b9b;min-height:22px;margin-bottom:10px;"></div>` : ""}
         ${type === "karmic" ? `
         <label>Есімнің алфавиті</label>
         <select id="nameAlphabet" style="display:block;width:100%;padding:13px;margin:8px 0 6px;box-sizing:border-box;border:1px solid rgba(225,180,52,.5);border-radius:10px;background:rgba(0,0,0,.2);color:#fff;font-size:16px;">
@@ -1885,6 +1907,11 @@ function calculate(type) {
   if (type === "prognostika" && window.PrognostikaEngine) {
     renderPrognostikaResult(name, birthDate, prognostikaYear, result);
     saveCalculationHistory({ direction: "prognostika", title: "Прогностика - " + name + " - " + birthDate, personName: name, birthDate });
+    return;
+  }
+  if (type === "money_purpose" && window.MoneyPurposeEngine) {
+    const mp = renderMoneyPurposeResult(name, birthDate, result);
+    if (mp) saveCalculationHistory({ direction: "money_purpose", title: "Ақша және тағдыр мақсаты - " + name + " - " + birthDate, personName: name, birthDate, firstName: mp.fatherName, lastName: mp.surname, patronymic: mp.rodSurname, alphabet: mp.alphabet });
     return;
   }
   if (type === "karmic" && window.KarmicEngine) {
@@ -3946,6 +3973,39 @@ function renderPrognostikaResult(name, birthDate, targetYear, container) {
 /* ============================================================
    КАРМАЛЫҚ НУМЕРОЛОГИЯ
    ============================================================ */
+function renderMoneyPurposeResult(name, birthDate, container) {
+  const [day, month, year] = birthDate.split(".").map(Number);
+  const v = (id) => (document.getElementById(id)?.value || "").trim();
+  const err = document.getElementById("mpError");
+  if (err) err.textContent = "";
+  const inp = { day, month, year, name, fatherName: v("mpFather"), surname: v("mpSurname"), rodSurname: v("mpRod"), alphabet: v("mpAlphabet") || "russian", forYear: Number(v("mpYear")) };
+  if (!inp.fatherName || !inp.surname || !inp.rodSurname) {
+    if (err) err.textContent = "Әкесінің атын, тегін және рулық тегін толтырыңыз";
+    container.innerHTML = "";
+    return null;
+  }
+  if (!/^\d{4}$/.test(v("mpYear")) || inp.forYear < 1900 || inp.forYear > 2100) {
+    if (err) err.textContent = "Жылды 4 цифрмен енгізіңіз, мысалы " + new Date().getFullYear();
+    container.innerHTML = "";
+    return null;
+  }
+  if (inp.alphabet === "russian" && /[әғқңөұүһіӘҒҚҢӨҰҮҺІ]/.test(name + inp.fatherName + inp.surname + inp.rodSurname)) {
+    inp.alphabet = "kazakh";
+    const sel = document.getElementById("mpAlphabet");
+    if (sel) sel.value = "kazakh";
+  }
+  let res;
+  try {
+    res = window.MoneyPurposeEngine.getFullResult(inp);
+  } catch (error) {
+    console.error("Есептеу қатесі:", error);
+    container.innerHTML = `<div style="color:#ff9d9d;padding:16px;">Есептеу орындалмады: ${escapeHtml(error.message || String(error))}</div>`;
+    return null;
+  }
+  renderEditableResult(res.blocks, container, "Ақша және тағдыр мақсаты - " + name, birthDate, "money_purpose");
+  return inp;
+}
+
 function renderKarmicResult(name, birthDate, container) {
   const [day, month, year] = birthDate.split(".").map(Number);
   let res;
@@ -5165,7 +5225,7 @@ async function saveLibraryLink(id) {
    МОИ РАСЧЁТЫ
    ============================================================ */
 
-const DIRECTION_ORDER = ["adult", "child", "compatibility", "vedic", "pythagoras", "moonsun", "lovecards", "prognostika", "karmic", "biorhythms", "codes", "usin", "chakra", "chakra_compat", "pyth_compat"];
+const DIRECTION_ORDER = ["adult", "child", "compatibility", "vedic", "pythagoras", "moonsun", "lovecards", "prognostika", "karmic", "biorhythms", "codes", "usin", "chakra", "chakra_compat", "pyth_compat", "money_purpose"];
 
 function paginatedTableHtml(containerId, headerHtml, rowsHtmlArray, pageSize) {
   pageSize = pageSize || 15;
@@ -5354,6 +5414,7 @@ async function reopenCalculation(r) {
     } else {
       set("name", r.person_name);
       set("birthDate", r.birth_date);
+      if (r.direction === "money_purpose") { set("mpFather", r.first_name); set("mpSurname", r.last_name); set("mpRod", r.patronymic); set("mpAlphabet", r.alphabet || "russian"); }
       if ((r.direction === "adult" && (r.alphabet === "f" || r.alphabet === "m")) || (r.direction === "child" && (r.alphabet === "g" || r.alphabet === "b"))) set("calcGender", r.alphabet);
       calculate(r.direction);
     }
