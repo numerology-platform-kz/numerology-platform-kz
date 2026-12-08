@@ -379,9 +379,9 @@ function forecastHtml(inp) {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const rows = r.months.map((v, i) => {
     const col = HEX[FIN[v].c];
-    return `<tr><td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);white-space:nowrap;">${MONTHS[i]}</td>`
-      + `<td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);text-align:center;"><span style="display:inline-block;min-width:30px;padding:3px 0;border-radius:8px;background:${col};color:#10201e;font-weight:700;">${v}</span></td>`
-      + `<td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);">${esc(FIN[v].t)}</td></tr>`;
+    return `<tr><td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);white-space:nowrap;text-align:left;vertical-align:top;">${MONTHS[i]}</td>`
+      + `<td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);text-align:center;vertical-align:top;"><span style="display:inline-block;min-width:30px;padding:3px 0;border-radius:8px;background:${col};color:#10201e;font-weight:700;">${v}</span></td>`
+      + `<td style="padding:8px 10px;border-bottom:1px solid rgba(225,180,52,.25);text-align:left;vertical-align:top;">${esc(FIN[v].t)}</td></tr>`;
   }).join("");
   // график
   const W = 720, H = 300, L = 36, R = 10, T = 16, Bm = 40;
